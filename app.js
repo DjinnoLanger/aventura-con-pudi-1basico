@@ -95,6 +95,23 @@
     }
   };
 
+  /* ---------- aviso cuando el equipo no puede hablar ---------- */
+  const ENLACE = 'https://claude.ai/artifact/KhMjQnNLiUj8JP6vMdu4Y3';
+  const AYUDA_VOZ = `<p>Pudi no puede hablar en este lugar. Pasa mucho dentro de la app de Claude en Android, porque ahí el teléfono no entrega su voz al juego.</p>
+    <p><b>Qué probar:</b></p>
+    <ol><li>Abre el juego en el navegador Chrome (con tu cuenta de Claude): <a href="${ENLACE}" target="_blank" rel="noopener">abrir en Chrome</a>.</li>
+    <li>Si tampoco se escucha, en el teléfono ve a Ajustes, busca «Texto a voz» o «Salida de texto a voz», elige el motor de Google y el idioma español, y toca «Escuchar un ejemplo».</li>
+    <li>Sube el volumen y revisa que el teléfono no esté en silencio.</li></ol>`;
+  function avisoVoz() {
+    if (document.getElementById('avisoSinVoz') || !S.voz) return;
+    const d = document.createElement('div'); d.id = 'avisoSinVoz'; d.className = 'aviso-voz'; d.setAttribute('role', 'status');
+    d.innerHTML = `<b>No se escucha la voz de Pudi</b>${AYUDA_VOZ}<button class="btn" id="cerrarAviso">Seguir sin voz</button>`;
+    document.body.appendChild(d);
+    d.querySelector('#cerrarAviso').onclick = () => d.remove();
+  }
+  document.addEventListener('pudi-sin-voz', avisoVoz);
+  document.addEventListener('pudi-con-voz', () => document.getElementById('avisoSinVoz')?.remove());
+
   /* ---------- pantallas ---------- */
   function inicio() {
     $('#cabeza').innerHTML = '';
@@ -111,7 +128,8 @@
         <p>Pudi habla con la voz que trae el celular o el computador, sin costo. Si no se escucha, revisa el volumen y que el teléfono no esté en silencio. Todo lo que dice también aparece escrito en el globo.</p>
         <p>Los contenidos siguen los 20 objetivos de aprendizaje de Matemática de 1° básico (Bases Curriculares, Mineduc), en 10 mundos. En vez de notas hay estrellas: de 1 a 3 por mundo.</p>
         <p id="avisoVoz" class="aviso" hidden>Este equipo no tiene voz en español instalada. Pudi mostrará lo que dice en el globo.</p>
-        <button class="btn" id="borrarProg">Borrar estrellas</button>
+        <button class="btn" id="probarVoz">Probar la voz</button> <button class="btn" id="borrarProg">Borrar estrellas</button>
+        <div id="diagVoz" class="diag" aria-live="polite"></div>
       </details>
     </section>`;
     setTimeout(() => { if (window.speechSynthesis && !speechSynthesis.getVoices().some(v => /^es/i.test(v.lang)) && $('#avisoVoz')) $('#avisoVoz').hidden = false; }, 1500);
@@ -119,6 +137,16 @@
     $('#cvoz').onchange = e => { S.voz = e.target.checked; aplicar(); guardar(); };
     $('#cson').onchange = e => { S.sonido = e.target.checked; aplicar(); guardar(); };
     $('#clen').onchange = e => { S.lenta = e.target.checked; aplicar(); guardar(); };
+    $('#probarVoz').onclick = () => {
+      V.audio(); const prev = V.activo; V.activo = true;
+      V.decir('Hola, soy Pudi. Si me escuchas, la voz funciona.').then(() => { V.activo = prev; });
+      setTimeout(() => {
+        const i = V.info();
+        $('#diagVoz').innerHTML = i.hablo
+          ? `<p>La voz está funcionando${i.elegida ? ` (${esc(i.elegida)})` : ''}. Si no se oye, sube el volumen y quita el modo silencio.</p>`
+          : `<p>Este lugar ${i.soporte ? `tiene ${i.voces} voces (${i.enEspanol} en español), pero no empezó a hablar` : 'no tiene voz'}.</p>${AYUDA_VOZ}`;
+      }, 3600);
+    };
     $('#borrarProg').onclick = () => { S.estrellas = {}; guardar(); $('#borrarProg').textContent = 'Listo, sin estrellas'; };
     $('#jugar').onclick = () => { V.audio(); V.sfx('fanfarria'); mapa(true); };
     $('#pudiIni').onclick = () => { V.audio(); V.sfx('toque'); V.decir('¡Hola! Soy Pudi. Esta es la Aventura con Pudi: matemáticas de primero básico. Toca el botón naranjo que dice: ¡A jugar!'); };

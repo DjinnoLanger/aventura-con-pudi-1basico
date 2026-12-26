@@ -1,15 +1,40 @@
 /* Voz de Pudi (síntesis del navegador, gratis) y sonidos hechos con Web Audio */
 {
-  let voz = null, token = 0, ultimo = '';
-  const S = window.speechSynthesis;
+  let voz = null, token = 0, ultimo = '', habloAlguna = false, revisado = false;
+  const S = ('speechSynthesis' in window && typeof window.SpeechSynthesisUtterance === 'function') ? window.speechSynthesis : null;
+  const vivas = []; // en Android, Chrome olvida las frases si no se guardan
   const elegir = () => {
     if (!S) return;
-    const es = S.getVoices().filter(v => /^es/i.test(v.lang));
-    voz = es.find(v => /cl/i.test(v.lang)) || es.find(v => /419|mx|us|ar|co|pe/i.test(v.lang)) || es[0] || null;
+    let todas = []; try { todas = S.getVoices() || []; } catch (e) {}
+    const es = todas.filter(v => /^es/i.test(v.lang));
+    voz = es.find(v => /cl/i.test(v.lang)) || es.find(v => /419|mx|us|ar|co|pe/i.test(v.lang)) || es.find(v => /es/i.test(v.lang)) || null;
   };
-  if (S) { elegir(); S.onvoiceschanged = elegir; }
+  if (S) { elegir(); try { S.addEventListener ? S.addEventListener('voiceschanged', elegir) : (S.onvoiceschanged = elegir); } catch (e) { S.onvoiceschanged = elegir; } }
 
   const boca = on => document.dispatchEvent(new CustomEvent('pudi-habla', { detail: on }));
+  const sinVoz = motivo => { window.Voz.falla = motivo; document.dispatchEvent(new CustomEvent('pudi-sin-voz', { detail: motivo })); };
+
+  // Después de la primera frase, revisa si de verdad empezó a sonar
+  function revisar() {
+    if (revisado) return; revisado = true;
+    if (!S) return sinVoz('sin-soporte');
+    setTimeout(() => {
+      if (habloAlguna) return;
+      let n = 0; try { n = S.getVoices().length; } catch (e) {}
+      sinVoz(n ? 'no-suena' : 'sin-voces');
+    }, 3500);
+  }
+
+  function frase(texto, sig) {
+    if (!voz) elegir();
+    const u = new SpeechSynthesisUtterance(texto);
+    if (voz) { u.voice = voz; u.lang = voz.lang; } else u.lang = 'es-ES';
+    u.rate = window.Voz.rapidez; u.pitch = 1.2; u.volume = 1;
+    u.onstart = () => { habloAlguna = true; boca(true); if (window.Voz.falla) { window.Voz.falla = null; document.dispatchEvent(new CustomEvent('pudi-con-voz')); } };
+    u.onend = sig; u.onerror = sig;
+    vivas.push(u); if (vivas.length > 20) vivas.shift();
+    S.speak(u);
+  }
 
   // Habla un texto; devuelve una promesa que se cumple cuando termina.
   function decir(texto, { mostrar = true } = {}) {
@@ -19,29 +44,28 @@
     const frases = texto.split(/(?<=[.!?])\s+/).filter(Boolean);
     const estimado = 700 + texto.length * 75;
     if (!S || !window.Voz.activo) {
+      if (!S && window.Voz.activo) revisar();
       boca(true);
       return new Promise(r => setTimeout(() => { if (mio === token) boca(false); r(); }, Math.min(estimado, 2500)));
     }
-    try { S.cancel(); } catch (e) {}
+    let ocupado = false; try { ocupado = S.speaking || S.pending; } catch (e) {}
+    try { if (ocupado) S.cancel(); } catch (e) {}
+    try { S.resume && S.resume(); } catch (e) {}
+    revisar();
     return new Promise(resolve => {
       let i = 0, fin = false;
       const terminar = () => { if (fin) return; fin = true; if (mio === token) boca(false); resolve(); };
       const tope = setTimeout(terminar, estimado + 4000);
       const sig = () => {
-        if (mio !== token) { clearTimeout(tope); return terminar(); }
-        if (i >= frases.length) { clearTimeout(tope); return terminar(); }
-        const u = new SpeechSynthesisUtterance(frases[i++]);
-        u.lang = voz ? voz.lang : 'es-CL';
-        if (voz) u.voice = voz;
-        u.rate = window.Voz.rapidez; u.pitch = 1.25;
-        u.onstart = () => boca(true);
-        u.onend = sig; u.onerror = sig;
-        S.speak(u);
+        if (mio !== token || i >= frases.length) { clearTimeout(tope); return terminar(); }
+        try { frase(frases[i++], sig); } catch (e) { clearTimeout(tope); terminar(); }
       };
-      setTimeout(sig, 60);
+      // Si no había nada sonando, se habla en el mismo toque (Android y iPhone lo exigen)
+      if (ocupado) setTimeout(sig, 80); else sig();
     });
   }
   function callar() { token++; try { S && S.cancel(); } catch (e) {} boca(false); }
+  const info = () => { let n = 0, es = 0; try { const t = S ? S.getVoices() : []; n = t.length; es = t.filter(v => /^es/i.test(v.lang)).length; } catch (e) {} return { soporte: !!S, voces: n, enEspanol: es, elegida: voz ? `${voz.name} (${voz.lang})` : '', hablo: habloAlguna }; };
 
   /* ---------- Sonidos ---------- */
   let ac = null, desbloqueada = false;
@@ -49,7 +73,7 @@
     if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) ac = new C(); }
     if (ac && ac.state === 'suspended') ac.resume();
     // iPhone/iPad: la voz se habilita solo si se usa dentro de un toque
-    if (S && !desbloqueada) { desbloqueada = true; try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; S.speak(u); } catch (e) {} }
+    if (S && !desbloqueada) { desbloqueada = true; try { S.resume && S.resume(); } catch (e) {} }
     return ac;
   };
   function tono(f, dur, { tipo = 'sine', vol = .25, en = 0, f2 = null } = {}) {
@@ -90,5 +114,5 @@
   };
   function sfx(n, arg) { try { SFX[n] && SFX[n](arg); } catch (e) {} }
 
-  window.Voz = { decir, callar, sfx, audio, repetir: () => ultimo && decir(ultimo), activo: true, sonido: true, rapidez: .9 };
+  window.Voz = { decir, callar, sfx, audio, info, repetir: () => ultimo && decir(ultimo), activo: true, sonido: true, rapidez: .9, falla: null };
 }
