@@ -109,7 +109,7 @@
   const orden = {
     id: 'orden', nombre: 'Primero, segundo...', color: '#8e24aa', icono: () => `<span class="mini">1° 2° 3°</span>`, oa: 'OA 2', intro: '¡Vamos a una carrera!',
     aprende: [
-      { voz: 'En una carrera, el que está más cerca de la meta va primero. Luego viene el segundo, el tercero, y así. Toca a cada corredor y te digo su lugar.',
+      { voz: 'En una carrera, el que está más cerca de la meta va primero. Luego viene el segundo, el tercero, y así. La meta está a la izquierda, donde está la bandera a cuadros. Toca a cada corredor y te digo su lugar.',
         html: () => fila(6) + '<p class="nota">La meta está a la izquierda</p>',
         init(el, C) { el.querySelectorAll('.corr').forEach(c => c.onclick = () => { const i = +c.dataset.i; c.classList.add('on'); C.sfx('cuenta', i); C.decir(`${ORD[i]}. Se escribe ${i + 1} con una bolita arriba.`); }); } },
       { voz: 'Los lugares llegan hasta el décimo: primero, segundo, tercero, cuarto, quinto, sexto, séptimo, octavo, noveno y décimo.',
@@ -320,7 +320,7 @@
       { voz: 'Algunas cosas duran mucho y otras duran poco. Dormir toda la noche dura mucho. Lavarse los dientes dura poco. Toca cada dibujo.',
         html: () => `<div class="dos">${PARES[0].map(([k, t]) => `<button class="fg" data-t="${t}">${svg(k, 70)}<small>${t}</small></button>`).join('')}</div>`,
         init(el, C) { el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { C.sfx('toque'); C.decir(b.dataset.t + (b.dataset.t.startsWith('Dormir') ? '. Dura mucho.' : '. Dura poquito.')); }); } },
-      { voz: 'La semana tiene siete días. Toca cada día y cantemos juntos.',
+      { voz: 'La semana tiene siete días: lunes, martes, miércoles, jueves, viernes, sábado y domingo. Y el año tiene doce meses, de enero a diciembre. Toca cada día y cantemos juntos.',
         html: () => `<div class="dias">${DIAS.map((d, i) => `<button class="dia" data-i="${i}" style="--c:${COLORES[i]}">${d}</button>`).join('')}</div><p class="nota">El año tiene 12 meses, de enero a diciembre</p>`,
         init(el, C) { el.querySelectorAll('.dia').forEach(b => b.onclick = () => { const i = +b.dataset.i; b.classList.add('on'); C.sfx('cuenta', i * 2); C.decir(`${DIAS[i]}. ${i < 6 ? 'Mañana será ' + DIAS[i + 1] + '.' : 'Mañana vuelve a ser lunes.'}`); }); } }
     ],

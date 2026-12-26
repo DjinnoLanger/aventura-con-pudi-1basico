@@ -8,6 +8,21 @@
   const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const espera = ms => new Promise(r => setTimeout(r, ms));
   const PREGUNTAS = 6;
+  const limpio = h => String(h).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  // Une palabras: "a, b o c" (usa "u" antes de palabras que suenan con o: 8, 11, 80...)
+  const unir = L => {
+    if (L.length < 2) return L.join('');
+    const ult = L[L.length - 1], conU = /^(o|ho)/i.test(ult) || /^(8|11|8\d)$/.test(ult);
+    return L.slice(0, -1).join(', ') + (conU ? ' u ' : ' o ') + ult;
+  };
+  function leerOpciones(q) {
+    if (q.escena || !q.ops) return '';
+    const L = q.ops.map(o => o.voz || limpio(o.h)).filter(Boolean);
+    if (!L.length) return '';
+    const v = q.voz.toLowerCase();
+    if (L.every(t => v.includes(String(t).toLowerCase()))) return '';
+    return `Puedes elegir: ${unir(L)}.`;
+  }
 
   /* ---------- estado ---------- */
   let S = { nombre: '', estrellas: {}, voz: true, sonido: true, lenta: false };
@@ -84,7 +99,7 @@
   function inicio() {
     $('#cabeza').innerHTML = '';
     P.innerHTML = `<section class="inicio">
-      <div class="pudi grande">${PUDI}</div>
+      <button class="pudi grande" id="pudiIni" aria-label="Escuchar a Pudi">${PUDI}</button>
       <h1>Aventura con Pudi</h1>
       <p class="sub">Matemáticas de 1° básico</p>
       <button class="btn enorme" id="jugar">¡A jugar!</button>
@@ -106,6 +121,7 @@
     $('#clen').onchange = e => { S.lenta = e.target.checked; aplicar(); guardar(); };
     $('#borrarProg').onclick = () => { S.estrellas = {}; guardar(); $('#borrarProg').textContent = 'Listo, sin estrellas'; };
     $('#jugar').onclick = () => { V.audio(); V.sfx('fanfarria'); mapa(true); };
+    $('#pudiIni').onclick = () => { V.audio(); V.sfx('toque'); V.decir('¡Hola! Soy Pudi. Esta es la Aventura con Pudi: matemáticas de primero básico. Toca el botón naranjo que dice: ¡A jugar!'); };
   }
 
   function mapa(saludo = false) {
@@ -116,7 +132,9 @@
         <span class="nro">${i + 1}</span><span class="dib">${m.icono()}</span><span class="nm">${m.nombre}</span>
         <span class="est">${[1, 2, 3].map(k => ICO.estrella(k <= (S.estrellas[m.id] || 0))).join('')}</span></button>`).join('')}</div></section>`;
     P.querySelectorAll('.mundo').forEach(b => b.onclick = () => { V.sfx('abrir'); mundo(+b.dataset.i); });
-    V.decir(saludo ? `¡Hola${nom()}! Soy Pudi, un pudú. ¡Vamos a aprender matemáticas jugando! Elige un mundo.` : al(['Elige un mundo.', '¿A qué mundo vamos ahora?', '¡Tú eliges! Toca un mundo.']));
+    const est = total === 1 ? 'Tienes una estrella.' : `Tienes ${total} estrellas.`;
+    const lista = `Los mundos son: ${M.map((m, j) => `${j + 1}, ${m.nombre.replace(/\.+$/, "")}`).join('. ')}.`;
+    V.decir(saludo ? `¡Hola${nom()}! Soy Pudi, un pudú. ¡Vamos a aprender matemáticas jugando! ${est} ${lista} Toca el mundo que quieras.` : `${est} ${al(['Elige un mundo.', '¿A qué mundo vamos ahora?', '¡Tú eliges! Toca un mundo.'])} ${lista}`);
   }
 
   function mundo(i) {
@@ -126,7 +144,7 @@
       <p class="oa">${m.oa} · Mineduc</p></section>`;
     $('#apr').onclick = () => { V.sfx('abrir'); aprende(i, 0); };
     $('#jug').onclick = () => { V.sfx('abrir'); juego(i); };
-    V.decir(`${m.intro} ¿Quieres aprender primero, o jugar?`);
+    V.decir(`Mundo ${i + 1}: ${m.nombre}. ${m.intro} ¿Quieres aprender primero, o jugar? Toca el botón amarillo para aprender, o el naranjo para jugar. Para volver a los mundos, toca la casita.`);
   }
 
   function aprende(i, k) {
@@ -140,7 +158,7 @@
     $('#otra').onclick = () => V.decir(p.voz);
     $('#ant').onclick = () => { V.sfx('toque'); aprende(i, k - 1); };
     $('#sig').onclick = () => { V.sfx('abrir'); ult ? juego(i) : aprende(i, k + 1); };
-    V.decir(p.voz);
+    V.decir(p.voz + (k === 0 ? ' Cuando quieras seguir, toca la flecha. Para escucharme otra vez, toca el botón otra vez.' : ult ? ' Cuando estés listo o lista, toca el botón: ¡A jugar!' : ''));
   }
 
   function juego(i) {
@@ -178,11 +196,11 @@
         else {
           cerrado = true; const ok = [...P.querySelectorAll('.op')].find(x => String(x.dataset.v) === String(q.ans)); ok && ok.classList.add('muestra');
           P.querySelectorAll('.op').forEach(x => x.disabled = true); $('#nav').hidden = false;
-          V.decir(`Mira, era esta. ${q.porque} No importa, así aprendemos. ¡La próxima te sale!`);
+          V.decir(`Mira, era esta. ${q.porque} No importa, así aprendemos. ¡La próxima te sale! Toca el botón siguiente para continuar.`);
         }
       }
     });
-    await V.decir(q.voz);
+    await V.decir(`${q.voz} ${leerOpciones(q)}`.trim());
     if (q.patron && !cerrado) { await espera(250); C.tocarPatron(q.patron, P.querySelectorAll('#ps .pz')); }
   }
 
@@ -201,7 +219,8 @@
     V.sfx('fanfarria'); confeti(50);
     for (let k = 1; k <= e; k++) setTimeout(() => V.sfx('estrella'), k * 450);
     const msg = e === 3 ? `¡Increíble${nom()}! ¡Ganaste tres estrellas! Eres un as de las matemáticas.` : e === 2 ? `¡Muy bien${nom()}! Ganaste dos estrellas. Si juegas otra vez, puedes ganar la tercera. ¡Tú puedes!` : `¡Ganaste una estrella${nom()}! Cada vez que juegas, aprendes más. ¿Probamos otra vez, o aprendemos con la explicación?`;
-    await espera(1500); V.decir(msg);
+    const acerto = a === 1 ? 'Acertaste una pregunta a la primera' : `Acertaste ${a} de ${PREGUNTAS} preguntas a la primera`;
+    await espera(1500); V.decir(`¡Terminaste el mundo ${m.nombre}! ${acerto}. ${msg} Puedes tocar: jugar otra vez, ir al siguiente mundo, que es ${sig.nombre}, o ver todos los mundos.`);
   }
 
   /* ---------- arranque ---------- */
